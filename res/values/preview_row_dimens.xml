@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    SPDX-FileCopyrightText: The halogenOS Project
+    SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- Width of the outline around the preview that shows the selected page. -->
+    <dimen name="selected_preview_outline_width">2dp</dimen>
+    <!-- Space between a preview card and the outline drawn around it. -->
+    <dimen name="selected_preview_outline_gap">3dp</dimen>
+    <!-- Space between two preview cards in the row. -->
+    <dimen name="customization_picker_preview_row_gap">12dp</dimen>
+    <!-- Space between a preview label and the preview card below it. The outline above the card is
+         drawn in this space, so it needs at least the outline gap plus the outline width. -->
+    <dimen name="customization_picker_preview_label_gap">6dp</dimen>
+    <!-- Space below the preview cards. The outline below the selected card is drawn in this space,
+         so it needs at least the outline gap plus the outline width. -->
+    <dimen name="customization_picker_preview_row_bottom_padding">6dp</dimen>
+</resources>

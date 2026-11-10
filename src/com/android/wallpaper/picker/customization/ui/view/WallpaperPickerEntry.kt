@@ -47,7 +47,6 @@ class WallpaperPickerEntry
 constructor(context: Context, attrs: AttributeSet? = null) : FrameLayout(context, attrs) {
 
     enum class State {
-        COLLAPSING,
         COLLAPSED,
         EXPANDING,
         EXPANDED,
@@ -67,9 +66,9 @@ constructor(context: Context, attrs: AttributeSet? = null) : FrameLayout(context
     private val expandedBackgroundTopCornerRadius: Float
 
     private var expandedWidth = 0
-    var expandedHeight = 0
+    private var expandedHeight = 0
     private var collapsedWidth = 0
-    var collapsedHeight = 0
+    private var collapsedHeight = 0
     private var progress = 1f
     private var animator: ValueAnimator? = null
     private var state: State = State.EXPANDED
@@ -247,42 +246,7 @@ constructor(context: Context, attrs: AttributeSet? = null) : FrameLayout(context
         animator?.start()
     }
 
-    /** Animate the entry to collapse. */
-    fun collapse() {
-        if (state == State.COLLAPSED || state == State.COLLAPSING) {
-            return
-        }
-        animator?.cancel()
-        state = State.COLLAPSING
-        animator =
-            ValueAnimator.ofFloat(progress, PROGRESS_COLLAPSED).apply {
-                duration = ANIMATION_DURATION
-                addUpdateListener { animation -> setProgress(animation.animatedValue as Float) }
-                addListener(
-                    object : Animator.AnimatorListener {
-                        override fun onAnimationStart(animation: Animator) {
-                            state = State.COLLAPSING
-                        }
-
-                        override fun onAnimationEnd(animation: Animator) {
-                            state = State.COLLAPSED
-                        }
-
-                        override fun onAnimationCancel(animation: Animator) {
-                            state = State.COLLAPSED
-                        }
-
-                        override fun onAnimationRepeat(animation: Animator) {
-                            // Do nothing intended
-                        }
-                    }
-                )
-            }
-        animator?.start()
-    }
-
     companion object {
-        private const val PROGRESS_COLLAPSED = 0F
         private const val PROGRESS_EXPANDED = 1F
         private const val ANIMATION_DURATION = 300L
     }

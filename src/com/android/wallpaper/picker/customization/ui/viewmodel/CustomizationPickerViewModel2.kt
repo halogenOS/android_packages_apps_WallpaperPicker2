@@ -82,13 +82,11 @@ constructor(
             ?.let { customizationOptionUtil.getCustomizationOptionFromDestination(it) }
             ?.let { customizationOptionUtil.getPageFromOption(it) }
     private val isLaunchedFromLauncher = ActivityUtils.isLaunchedFromLauncher(launchSource)
+    private val showsDesktopUi = BaseFlags.get(context).shouldShowDesktopUi(context)
     private val _selectedPage =
         MutableStateFlow(
             initialPage
-                ?: if (
-                    isLaunchedFromLauncher || BaseFlags.get(context).shouldShowDesktopUi(context)
-                )
-                    PickerPage.HOME_SCREEN
+                ?: if (isLaunchedFromLauncher || showsDesktopUi) PickerPage.HOME_SCREEN
                 else PickerPage.LOCK_SCREEN
         )
     val selectedPage = _selectedPage.asStateFlow()
@@ -112,11 +110,7 @@ constructor(
                     Pair(PickerScreen.MAIN, null)
                 }
             }
-            .stateIn(
-                viewModelScope,
-                SharingStarted.WhileSubscribed(),
-                Pair(PickerScreen.MAIN, null),
-            )
+            .stateIn(viewModelScope, SharingStarted.Eagerly, Pair(PickerScreen.MAIN, null))
 
     private val previewReadiness: Map<PickerPage, MutableStateFlow<Boolean>> =
         PickerPage.entries.associateWith { MutableStateFlow(false) }
@@ -124,6 +118,13 @@ constructor(
     fun setPreviewReady(page: PickerPage, isReady: Boolean) {
         previewReadiness.getValue(page).value = isReady
     }
+
+    /**
+     * Alpha on the main screen of a preview that shows an unselected page. The swipe pager of the
+     * desktop layout fades these previews, and the handheld row shows them in full.
+     */
+    private val unselectedPreviewAlpha =
+        if (showsDesktopUi) PREVIEW_FADE_ALPHA else PREVIEW_SHOW_ALPHA
 
     /** Flows that emit to trigger the preview of each page to animate to an alpha value. */
     val previewAlpha: Map<PickerPage, Flow<PreviewAlpha>> =
@@ -170,18 +171,13 @@ constructor(
         return if (isPreviewReady) {
             when (navigationScreen) {
                 PickerScreen.MAIN ->
-                    if (selectedPage == targetPage)
-                        PreviewAlpha(
-                            alpha = PREVIEW_SHOW_ALPHA,
-                            showLabel = true,
-                            shouldAnimate = true,
-                        )
-                    else
-                        PreviewAlpha(
-                            alpha = PREVIEW_FADE_ALPHA,
-                            showLabel = true,
-                            shouldAnimate = true,
-                        )
+                    PreviewAlpha(
+                        alpha =
+                            if (selectedPage == targetPage) PREVIEW_SHOW_ALPHA
+                            else unselectedPreviewAlpha,
+                        showLabel = true,
+                        shouldAnimate = true,
+                    )
                 PickerScreen.CUSTOMIZATION_OPTION -> {
                     when (selectedPage) {
                         targetPage ->

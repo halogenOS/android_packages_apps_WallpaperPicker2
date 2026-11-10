@@ -6,8 +6,12 @@ import androidx.annotation.IdRes
 import androidx.annotation.StringRes
 import com.android.wallpaper.R
 import com.android.wallpaper.model.PickerPage
+import com.android.wallpaper.picker.customization.ui.viewmodel.CustomizationPickerViewModel2.PickerScreen
 
-/** State of the preview pager motion scene that centers the preview of the page. */
+/**
+ * State of the preview pager motion scene for the selected page: the desktop pager centers the
+ * preview that shows the page, and the handheld row outlines it.
+ */
 @get:IdRes
 val PickerPage.selectedStateId: Int
     get() =
@@ -16,6 +20,27 @@ val PickerPage.selectedStateId: Int
             PickerPage.HOME_SCREEN -> R.id.home_preview_selected
             PickerPage.STYLE -> R.id.style_preview_selected
         }
+
+/**
+ * State of the preview pager motion scene while an option sheet of the page is open: the desktop
+ * pager keeps the selected state, and the handheld row shows only the preview that shows the page.
+ */
+@get:IdRes
+val PickerPage.focusedStateId: Int
+    get() =
+        when (this) {
+            PickerPage.LOCK_SCREEN -> R.id.lock_preview_focused
+            PickerPage.HOME_SCREEN -> R.id.home_preview_focused
+            PickerPage.STYLE -> R.id.style_preview_focused
+        }
+
+/** State of the preview pager motion scene when the page is selected and [screen] is shown. */
+@IdRes
+fun PickerPage.previewPagerStateId(screen: PickerScreen): Int =
+    when (screen) {
+        PickerScreen.MAIN -> selectedStateId
+        PickerScreen.CUSTOMIZATION_OPTION -> focusedStateId
+    }
 
 /** Swipe transition of the preview pager that ends at the page, null for the leftmost page. */
 @get:IdRes

@@ -21,6 +21,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.android.wallpaper.picker.customization.ui.view.PreviewPagerViews
+import com.android.wallpaper.picker.customization.ui.view.previewPagerStateId
 import com.android.wallpaper.picker.customization.ui.view.swipeTransitionId
 import com.android.wallpaper.picker.customization.ui.viewmodel.CustomizationPickerViewModel2
 import kotlinx.coroutines.launch
@@ -40,8 +41,21 @@ object PreviewPagerBinder {
                         previewPagerViews.previewPager.apply {
                             viewModel.pages
                                 .mapNotNull { it.swipeTransitionId }
-                                .forEach { getTransition(it).isEnabled = isInteractable }
+                                .forEach { getTransition(it)?.isEnabled = isInteractable }
                             shouldInterceptTouch = isInteractable
+                        }
+                    }
+                }
+
+                // Taps and screen changes move the preview pager between its states. This sets the
+                // pager to the state of the selected page when the binding starts or restarts.
+                launch {
+                    viewModel.selectedPage.collect { selectedPage ->
+                        val stateId = selectedPage.previewPagerStateId(viewModel.screen.value.first)
+                        previewPagerViews.previewPager.apply {
+                            if (currentState != stateId) {
+                                jumpToState(stateId)
+                            }
                         }
                     }
                 }

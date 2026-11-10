@@ -417,4 +417,17 @@
         </Constraint>
     </ConstraintSet>
 
+    <!-- While an option sheet is open, the desktop pager uses the selected states unchanged. -->
+    <ConstraintSet
+        android:id="@+id/lock_preview_focused"
+        app:deriveConstraintsFrom="@id/lock_preview_selected" />
+
+    <ConstraintSet
+        android:id="@+id/home_preview_focused"
+        app:deriveConstraintsFrom="@id/home_preview_selected" />
+
+    <ConstraintSet
+        android:id="@+id/style_preview_focused"
+        app:deriveConstraintsFrom="@id/style_preview_selected" />
+
 </MotionScene>

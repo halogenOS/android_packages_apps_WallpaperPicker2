@@ -33,7 +33,7 @@
 
         <include layout="@layout/customization_picker2_preview_header"
             android:layout_width="0dp"
-            android:layout_height="@dimen/customization_picker_preview_header_expanded_height"
+            android:layout_height="wrap_content"
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintEnd_toEndOf="parent"/>

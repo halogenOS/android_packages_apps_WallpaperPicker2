@@ -42,7 +42,6 @@ constructor(context: Context, attrs: AttributeSet? = null) : FrameLayout(context
     enum class State {
         COLLAPSING,
         COLLAPSED,
-        EXPANDING,
         EXPANDED,
     }
 
@@ -106,39 +105,6 @@ constructor(context: Context, attrs: AttributeSet? = null) : FrameLayout(context
         layoutParams = params
     }
 
-    fun animateToExpanded() {
-        if (state == State.EXPANDED || state == State.EXPANDING || hideSuggestedChip) {
-            return
-        }
-        animator?.cancel()
-        state = State.EXPANDING
-        animator =
-            ValueAnimator.ofFloat(progress, PROGRESS_EXPANDED).apply {
-                duration = 500
-                addUpdateListener { animation -> setProgress(animation.animatedValue as Float) }
-                addListener(
-                    object : Animator.AnimatorListener {
-                        override fun onAnimationStart(animation: Animator) {
-                            state = State.EXPANDING
-                        }
-
-                        override fun onAnimationEnd(animation: Animator) {
-                            state = State.EXPANDED
-                        }
-
-                        override fun onAnimationCancel(animation: Animator) {
-                            state = State.EXPANDED
-                        }
-
-                        override fun onAnimationRepeat(animation: Animator) {
-                            // Do nothing intended
-                        }
-                    }
-                )
-            }
-        animator?.start()
-    }
-
     fun animateToCollapsed(animationEndCallback: () -> Unit) {
         if (state == State.COLLAPSED || state == State.COLLAPSING || hideSuggestedChip) {
             return
@@ -175,7 +141,6 @@ constructor(context: Context, attrs: AttributeSet? = null) : FrameLayout(context
 
     companion object {
         private const val PROGRESS_COLLAPSED = 0F
-        private const val PROGRESS_EXPANDED = 1F
         private const val ANIMATION_DURATION = 300L
     }
 }

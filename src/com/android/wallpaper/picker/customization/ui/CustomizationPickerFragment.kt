@@ -30,8 +30,6 @@ import android.view.ViewGroup
 import android.view.ViewGroup.MarginLayoutParams
 import android.view.ViewStub
 import android.view.accessibility.AccessibilityEvent
-import android.view.accessibility.AccessibilityNodeInfo
-import android.view.accessibility.AccessibilityNodeProvider
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -40,6 +38,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.addCallback
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.cardview.widget.CardView
 import androidx.constraintlayout.motion.widget.MotionLayout
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.constraintlayout.widget.ConstraintSet
@@ -48,7 +47,6 @@ import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnPreDraw
-import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.commit
@@ -85,6 +83,7 @@ import com.android.wallpaper.picker.customization.ui.binder.CustomizationPickerB
 import com.android.wallpaper.picker.customization.ui.binder.DarkModeUpdateBinder
 import com.android.wallpaper.picker.customization.ui.binder.PackThemeSuggestedEntryBinder
 import com.android.wallpaper.picker.customization.ui.binder.PreviewPagerBinder
+import com.android.wallpaper.picker.customization.ui.binder.SelectedPreviewOutlineBinder
 import com.android.wallpaper.picker.customization.ui.binder.ToolbarBinder
 import com.android.wallpaper.picker.customization.ui.util.CustomizationOptionUtil
 import com.android.wallpaper.picker.customization.ui.util.CustomizationOptionUtil.CustomizationOption
@@ -92,7 +91,7 @@ import com.android.wallpaper.picker.customization.ui.util.CustomizationOptionVie
 import com.android.wallpaper.picker.customization.ui.util.EmptyTransitionListener
 import com.android.wallpaper.picker.customization.ui.view.PackThemeSuggestedChip
 import com.android.wallpaper.picker.customization.ui.view.PreviewPagerViews
-import com.android.wallpaper.picker.customization.ui.view.WallpaperPickerEntry
+import com.android.wallpaper.picker.customization.ui.view.focusedStateId
 import com.android.wallpaper.picker.customization.ui.view.optionContainerId
 import com.android.wallpaper.picker.customization.ui.view.previewId
 import com.android.wallpaper.picker.customization.ui.view.previewLabelContainerId
@@ -153,8 +152,6 @@ class CustomizationPickerFragment :
         customizationPickerViewModel.customizationOptionsViewModel.selectedOption.value == null
     }
 
-    private var fullyCollapsed = false
-
     private var onBackPressedCallback: OnBackPressedCallback? = null
     private lateinit var extendedWallpaperEffectsLauncher: ActivityResultLauncher<Intent>
 
@@ -181,8 +178,8 @@ class CustomizationPickerFragment :
     // This boolean indicates if fragment reenter transition has ended after reentering the
     // fragment.
     private var isFragmentReenterEnded = false
-    // This boolean indicates if the motion container's dimensions are calculated.
-    private var isMotionContainerInitialized = false
+    // This boolean indicates if the options are inflated and bound.
+    private var areOptionsBound = false
     // This boolean indicates if it is an initial Activity creation and will turn from true to false
     // after the enter animation completes.
     private var isInitialCreation = true
@@ -253,7 +250,7 @@ class CustomizationPickerFragment :
         container: ViewGroup?,
         savedInstanceState: Bundle?,
     ): View {
-        isMotionContainerInitialized = false
+        areOptionsBound = false
 
         // For desktop UI, use fragment_customization_picker2_desktop layout to make the whole page
         // scrollable, unlike mobile devices where only the bottom area scroll.
@@ -286,38 +283,9 @@ class CustomizationPickerFragment :
 
         val pickerMotionContainer: MotionLayout = view.requireViewById(R.id.picker_motion_layout)
         val bottomScrollView: View = view.requireViewById(R.id.bottom_scroll_view)
-        // bottomScrollView should hide until we customizationOptionsData and call
-        // updateHeaderHeightConstraints to make sure of the screen dimensions.
+        // bottomScrollView should hide until we get customizationOptionsData and inflate the
+        // options.
         bottomScrollView.alpha = 0f
-
-        // Override bottom scroll view's accessibility delegate to enable the user to expand it
-        // once it's been collapsed
-        bottomScrollView.accessibilityDelegate?.let { base ->
-            bottomScrollView.setAccessibilityDelegate(
-                object : ForwardingAccessibilityDelegate(base) {
-                    override fun onInitializeAccessibilityNodeInfo(
-                        host: View,
-                        info: AccessibilityNodeInfo,
-                    ) {
-                        super.onInitializeAccessibilityNodeInfo(host, info)
-                        if (pickerMotionContainer.currentState == R.id.collapsed_header_primary) {
-                            info.addAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
-                        }
-                    }
-
-                    override fun performAccessibilityAction(
-                        host: View,
-                        action: Int,
-                        args: Bundle?,
-                    ): Boolean {
-                        if (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) {
-                            pickerMotionContainer.transitionToState(R.id.expanded_header_primary)
-                        }
-                        return super.performAccessibilityAction(host, action, args)
-                    }
-                }
-            )
-        }
         val optionContainer: ConstraintLayout =
             view.requireViewById(R.id.customization_option_container)
         val customizationFloatingSheetContainer: FrameLayout =
@@ -342,24 +310,6 @@ class CustomizationPickerFragment :
                     statusBarHeight = insets.top,
                     navBarHeight = insets.bottom,
                 )
-
-                if (isMotionContainerInitialized && !isDesktopUi) {
-                    // Reconfigure motion container constraints if already initialized, to adjust
-                    // for new insets (doing it only after it's initialized to avoid jumping if
-                    // insets first arrive before the first initialization)
-                    view.post {
-                        updateHeaderHeightConstraints(
-                            pickerMotionContainer = pickerMotionContainer,
-                            wallpaperPickerEntry =
-                                view.requireViewById(R.id.wallpaper_picker_entry),
-                            previewLabelHeight =
-                                view.requireViewById<View>(R.id.label_placeholder).height,
-                            optionContainerHeight = optionContainer.height,
-                            packThemeSuggestedChip = packThemeSuggestedChip,
-                            bottomInset = insets.bottom,
-                        )
-                    }
-                }
             }
             WindowInsetsCompat.CONSUMED
         }
@@ -399,6 +349,18 @@ class CustomizationPickerFragment :
             } else {
                 view.requireViewById(R.id.preview_pager)
             }
+        if (!isDesktopUi) {
+            SelectedPreviewOutlineBinder.bind(
+                outline = previewPager.requireViewById(R.id.selected_preview_outline),
+                card =
+                    previewPager
+                        .requireViewById<View>(customizationPickerViewModel.pages.first().previewId)
+                        .requireViewById<CardView>(R.id.preview_card),
+                color = colorUpdateViewModel.colorPrimary,
+                isShown = customizationPickerViewModel.isPreviewClickable,
+                lifecycleOwner = viewLifecycleOwner,
+            )
+        }
         // Initially set the preview pager invisible. We will only show the preview pager in the
         // following conditions:
         // 1 customizationOptionsData is ready and emits data.
@@ -437,19 +399,6 @@ class CustomizationPickerFragment :
 
             view.post {
                 if (this@CustomizationPickerFragment.view == null) return@post
-                // Post to wait for the essential view dimensions to be obtained, to further
-                // calculate the motion scene dimensions.
-                if (!isDesktopUi) {
-                    updateHeaderHeightConstraints(
-                        pickerMotionContainer = pickerMotionContainer,
-                        wallpaperPickerEntry = view.requireViewById(R.id.wallpaper_picker_entry),
-                        previewLabelHeight =
-                            view.requireViewById<View>(R.id.label_placeholder).height,
-                        optionContainerHeight = optionContainer.height,
-                        packThemeSuggestedChip = packThemeSuggestedChip,
-                        bottomInset = optionContainer.paddingBottom,
-                    )
-                }
                 if (initialSelectedOption != null) {
                     // If initially on secondary screen, initiate the secondary screen and bind the
                     // picker content after.
@@ -461,30 +410,14 @@ class CustomizationPickerFragment :
                         onTransitionComplete = {
                             // Set back the transition listener to the regular
                             setMotionLayoutOnTransitionCompleteListener(
-                                pickerMotionContainer = pickerMotionContainer,
-                                wallpaperPickerEntry =
-                                    view.requireViewById(R.id.wallpaper_picker_entry),
-                                packThemeSuggestedChip = packThemeSuggestedChip,
+                                pickerMotionContainer,
+                                previewPager,
                             )
                             // Set back the transition alpha constraints to the regular
-                            pickerMotionContainer
-                                .getConstraintSet(R.id.expanded_header_primary)
-                                ?.apply {
-                                    setAlpha(
-                                        R.id.customization_option_floating_sheet_container,
-                                        0.0f,
-                                    )
-                                    setAlpha(R.id.bottom_scroll_view, 1.0f)
-                                }
-                            pickerMotionContainer
-                                .getConstraintSet(R.id.collapsed_header_primary)
-                                ?.apply {
-                                    setAlpha(
-                                        R.id.customization_option_floating_sheet_container,
-                                        0.0f,
-                                    )
-                                    setAlpha(R.id.bottom_scroll_view, 1.0f)
-                                }
+                            pickerMotionContainer.getConstraintSet(R.id.primary)?.apply {
+                                setAlpha(R.id.customization_option_floating_sheet_container, 0.0f)
+                                setAlpha(R.id.bottom_scroll_view, 1.0f)
+                            }
                             pickerMotionContainer.getConstraintSet(R.id.secondary)?.apply {
                                 setAlpha(R.id.customization_option_floating_sheet_container, 1.0f)
                             }
@@ -501,11 +434,7 @@ class CustomizationPickerFragment :
                         },
                     )
                 } else {
-                    setMotionLayoutOnTransitionCompleteListener(
-                        pickerMotionContainer = pickerMotionContainer,
-                        wallpaperPickerEntry = view.requireViewById(R.id.wallpaper_picker_entry),
-                        packThemeSuggestedChip = packThemeSuggestedChip,
-                    )
+                    setMotionLayoutOnTransitionCompleteListener(pickerMotionContainer, previewPager)
                     bindCustomizationPicker(
                         customizationOptionsData,
                         pickerMotionContainer,
@@ -516,22 +445,17 @@ class CustomizationPickerFragment :
                     )
                 }
 
-                // Animate to show the bottomScrollView after we obtain customizationOptionsData and
-                // call updateHeaderHeightConstraints
+                // Animate to show the bottomScrollView after we obtain customizationOptionsData
                 // If initialSelectedOption is nonnull, it means that we will deep dive to show only
                 // the secondary screen. We should avoid showing the primary screen content.
                 if (initialSelectedOption == null) {
                     bottomScrollView.animateToAlpha(1f)
-                    pickerMotionContainer.getConstraintSet(R.id.collapsed_header_primary)?.apply {
-                        setAlpha(R.id.bottom_scroll_view, 1.0f)
-                    }
-                    pickerMotionContainer.getConstraintSet(R.id.expanded_header_primary)?.apply {
+                    pickerMotionContainer.getConstraintSet(R.id.primary)?.apply {
                         setAlpha(R.id.bottom_scroll_view, 1.0f)
                     }
                 }
 
-                // Only show the preview pager after we obtain customizationOptionsData and call
-                // updateHeaderHeightConstraints
+                // Only show the preview pager after we obtain customizationOptionsData
                 // In the case when it is a fragment reenter and fragment reenter has not ended,
                 // do not show the pager until onTransitionEnd is called.
                 // In the case of the initial start of the Activity and the enter animation has not
@@ -541,7 +465,7 @@ class CustomizationPickerFragment :
                     showPreviewPagerAndBindAlphaAnimation(previewPager)
                 }
 
-                isMotionContainerInitialized = true
+                areOptionsBound = true
             }
         }
 
@@ -584,108 +508,17 @@ class CustomizationPickerFragment :
         customizationFloatingSheetContainer.setPaddingRelative(0, 0, 0, navBarHeight)
     }
 
-    /**
-     * Update the expanded and collapsed height constraint of the header that hosts the home and
-     * lock screen preview and label. The header expands and collapses with a scroll gesture.
-     */
-    private fun updateHeaderHeightConstraints(
-        pickerMotionContainer: MotionLayout,
-        wallpaperPickerEntry: WallpaperPickerEntry,
-        previewLabelHeight: Int,
-        optionContainerHeight: Int,
-        packThemeSuggestedChip: PackThemeSuggestedChip?,
-        bottomInset: Int,
-    ) {
-        val isLargeScreenSingleDisplayPortrait = displayUtils.isLargeScreenSingleDisplayPortrait()
-        val wallpaperPickerEntryExpandedHeight = wallpaperPickerEntry.expandedHeight
-        // Do not collapse the wallpaper entry when isLargeScreenSingleDisplayPortrait
-        val wallpaperPickerEntryCollapsedHeight =
-            if (isLargeScreenSingleDisplayPortrait) wallpaperPickerEntryExpandedHeight
-            else wallpaperPickerEntry.collapsedHeight
-
-        val minCollapsedPreviewHeight =
-            resources.getDimensionPixelSize(
-                R.dimen.customization_picker_min_preview_collapsed_height
-            )
-
-        val minCollapsedPagerHeight = minCollapsedPreviewHeight + previewLabelHeight
-        val minExpandedPreviewHeight =
-            resources.getDimensionPixelSize(
-                R.dimen.customization_picker_min_preview_expanded_height
-            )
-        val maxExpandedPreviewHeight =
-            resources.getDimensionPixelSize(
-                R.dimen.customization_picker_max_preview_expanded_height
-            )
-        val minExpandedPagerHeight = minExpandedPreviewHeight + previewLabelHeight
-        val maxExpandedPagerHeight = maxExpandedPreviewHeight + previewLabelHeight
-
-        val isHeaderCollapsed = pickerMotionContainer.currentState == R.id.collapsed_header_primary
-        val wallpaperEntryCollapseDistant =
-            wallpaperPickerEntryExpandedHeight - wallpaperPickerEntryCollapsedHeight
-        // For collapsed, it needs to show the all option entries, with the collapsed wallpaper
-        // entry, which shows as a single button.
-        val collapsedHeaderHeight =
-            (pickerMotionContainer.height -
-                    (optionContainerHeight -
-                        (packThemeSuggestedChip?.height ?: 0) -
-                        (if (isHeaderCollapsed) 0 else wallpaperEntryCollapseDistant)))
-                .coerceAtLeast(minCollapsedPagerHeight)
-        pickerMotionContainer
-            .getConstraintSet(R.id.collapsed_header_primary)
-            ?.constrainHeight(R.id.preview_header, collapsedHeaderHeight)
-        // For expanded, it needs to show at least half of the entry view below the wallpaper entry.
-        val expandedHeaderHeight =
-            (pickerMotionContainer.height -
-                    wallpaperPickerEntryExpandedHeight -
-                    bottomInset -
-                    resources.getDimensionPixelSize(R.dimen.customization_option_entry_height) / 2)
-                .coerceAtMost(maxExpandedPagerHeight)
-                .coerceAtLeast(minExpandedPagerHeight)
-        pickerMotionContainer
-            .getConstraintSet(R.id.expanded_header_primary)
-            ?.constrainHeight(R.id.preview_header, expandedHeaderHeight)
-    }
-
     private fun setMotionLayoutOnTransitionCompleteListener(
         pickerMotionContainer: MotionLayout,
-        wallpaperPickerEntry: WallpaperPickerEntry,
-        packThemeSuggestedChip: PackThemeSuggestedChip?,
+        previewPager: ClickableMotionLayout,
     ) {
-        val isLargeScreenSingleDisplayPortrait = displayUtils.isLargeScreenSingleDisplayPortrait()
-        // Transition listener handle 2 things
-        // 1. Expand and collapse the wallpaper entry
-        // 2. Reset the transition and preview when transition back to the primary
-        // screen
+        // Reset the preview when transitioning back to the primary screen, and focus the preview
+        // that shows the selected page when the secondary screen is reached.
         pickerMotionContainer.setTransitionListener(
             object : EmptyTransitionListener {
 
                 override fun onTransitionCompleted(motionLayout: MotionLayout?, currentId: Int) {
-                    if (currentId == R.id.expanded_header_primary) {
-                        // Do not collapse or expand the wallpaper entry when
-                        // isLargeScreenSingleDisplayPortrait is true
-                        if (!isLargeScreenSingleDisplayPortrait) {
-                            wallpaperPickerEntry.expand()
-                            packThemeSuggestedChip?.animateToExpanded()
-                        }
-                    } else if (currentId == R.id.collapsed_header_primary) {
-                        // Do not collapse or expand the wallpaper entry when
-                        // isLargeScreenSingleDisplayPortrait is true
-                        if (!isLargeScreenSingleDisplayPortrait) {
-                            wallpaperPickerEntry.collapse()
-                            packThemeSuggestedChip?.animateToCollapsed({})
-                        }
-                    }
-
-                    if (
-                        currentId == R.id.expanded_header_primary ||
-                            currentId == R.id.collapsed_header_primary
-                    ) {
-                        // This is when we complete the transition back to the primary screen. Post
-                        // to let this transition fully complete first
-                        pickerMotionContainer.post {
-                            pickerMotionContainer.setTransition(R.id.transition_primary)
-                        }
+                    if (currentId == R.id.primary) {
                         // Reset the preview only after the transition is completed, because the
                         // reset will trigger the animation of the UI components in the floating
                         // sheet content, which can possibly be interrupted by the floating sheet
@@ -699,6 +532,13 @@ class CustomizationPickerFragment :
                     } else if (currentId == R.id.secondary) {
                         customizationPickerViewModel.customizationOptionsViewModel
                             .onTransitionToSecondaryScreenComplete()
+                        // The preview grows after the header has stretched to the sheet. Before
+                        // that, the header is as tall as the previews, so a growing preview would
+                        // grow the header.
+                        previewPager.transitionToState(
+                            customizationPickerViewModel.selectedPage.value.focusedStateId,
+                            ANIMATION_DURATION,
+                        )
                         // Show and allow focus on the floating sheet when on secondary screen
                         val floatingSheetContainer: FrameLayout =
                             view?.findViewById(R.id.customization_option_floating_sheet_container)
@@ -726,6 +566,12 @@ class CustomizationPickerFragment :
                 floatingSheetContainer = customizationFloatingSheetContainer,
                 motionContainer = pickerMotionContainer,
                 onSetComplete = {
+                    // The secondary screen shows at once, and later transitions take their usual
+                    // duration again.
+                    val secondaryTransition =
+                        pickerMotionContainer.getTransition(R.id.transition_secondary)
+                    val duration = secondaryTransition.duration
+                    secondaryTransition.duration = 0
                     pickerMotionContainer.setTransitionListener(
                         object : EmptyTransitionListener {
                             override fun onTransitionCompleted(
@@ -733,12 +579,12 @@ class CustomizationPickerFragment :
                                 currentId: Int,
                             ) {
                                 if (currentId == R.id.secondary) {
+                                    secondaryTransition.duration = duration
                                     onTransitionComplete.invoke()
                                 }
                             }
                         }
                     )
-                    pickerMotionContainer.setTransitionDuration(0)
                     pickerMotionContainer.transitionToState(R.id.secondary)
                 },
             )
@@ -764,19 +610,13 @@ class CustomizationPickerFragment :
             lifecycleOwner = viewLifecycleOwner,
             navigateToPrimary = {
                 if (pickerMotionContainer.currentState == R.id.secondary) {
-                    // For some reasons, for transitioning to R.id.collapsed_header_primary or
-                    // R.id.expanded_header_primary we need to use different methods; otherwise
-                    // there will be unexpected expand or collapse of the preview after the
-                    // transition completes.
-                    if (fullyCollapsed) {
-                        pickerMotionContainer.transitionToState(R.id.collapsed_header_primary)
-                    } else {
-                        pickerMotionContainer.setTransition(
-                            R.id.secondary,
-                            R.id.expanded_header_primary,
-                        )
-                        pickerMotionContainer.transitionToEnd()
-                    }
+                    // The previews return to the row first, so the header shrinks to the height of
+                    // the row.
+                    val selectedPage = customizationPickerViewModel.selectedPage.value
+                    pickerMotionContainer
+                        .requireViewById<ClickableMotionLayout>(R.id.preview_pager)
+                        .jumpToState(selectedPage.selectedStateId)
+                    pickerMotionContainer.transitionToState(R.id.primary)
                 }
             },
             navigateToSecondary = { option ->
@@ -793,7 +633,6 @@ class CustomizationPickerFragment :
                                     )
                                 )
                                 // Transition to secondary screen after content is set
-                                fullyCollapsed = pickerMotionContainer.progress == 1.0f
                                 pickerMotionContainer.transitionToState(R.id.secondary)
                             },
                         )
@@ -932,10 +771,9 @@ class CustomizationPickerFragment :
     }
 
     override fun onEnterAnimationCompleteAfterActivityCreated() {
-        if (isInitialCreation && isMotionContainerInitialized) {
-            // Only show the preview pager when the motion container's dimensions are calculated;
-            // otherwise, we should wait until customizationOptionsData is ready and the dimensions
-            // are calculated.
+        if (isInitialCreation && areOptionsBound) {
+            // Only show the preview pager when the options are bound; otherwise, we should wait
+            // until customizationOptionsData is ready and the options are bound.
             val previewPager: ClickableMotionLayout =
                 view?.findViewById(R.id.preview_pager) ?: return
             // Show the preview pager only after enter animation completes. If the preview pager was
@@ -1055,19 +893,21 @@ class CustomizationPickerFragment :
     }
 
     /**
-     * Hides the preview and the label of a page the picker does not show, in every state of the
-     * preview pager, and disables the swipe transition to the page.
+     * Hides the preview and the label of a page the picker does not show, and disables the swipe
+     * transition to the page where the preview pager has one. Every state of the preview pager
+     * ignores the visibility of the two views, so the visibility set here applies in every state.
+     * The handheld row keeps the column of a hidden page, so the other cards keep their size.
      */
     private fun ClickableMotionLayout.hidePage(page: PickerPage) {
-        constraintSetIds.forEach { stateId ->
-            getConstraintSet(stateId).apply {
-                setVisibility(page.previewId, View.GONE)
-                setVisibility(page.previewLabelContainerId, View.GONE)
+        listOf(page.previewId, page.previewLabelContainerId).forEach { viewId ->
+            constraintSetIds.forEach { stateId ->
+                getConstraintSet(stateId)
+                    .setVisibilityMode(viewId, ConstraintSet.VISIBILITY_MODE_IGNORE)
             }
+            requireViewById<View>(viewId).visibility =
+                if (isDesktopUi) View.GONE else View.INVISIBLE
         }
-        // The desktop pager lists the labels in a row that the motion scene does not lay out.
-        requireViewById<View>(page.previewLabelContainerId).isGone = true
-        page.swipeTransitionId?.let { getTransition(it).isEnabled = false }
+        page.swipeTransitionId?.let { getTransition(it)?.isEnabled = false }
     }
 
     private fun bindPreviewPager(
@@ -1258,24 +1098,7 @@ class CustomizationPickerFragment :
             floatingSheetContainer.translationY = 0.0f
             floatingSheetContainer.alpha = 0.0f
             // Update the motion container
-            motionContainer.getConstraintSet(R.id.expanded_header_primary)?.apply {
-                setTranslationY(
-                    R.id.customization_option_floating_sheet_container,
-                    translationY.toFloat(),
-                )
-                setAlpha(R.id.customization_option_floating_sheet_container, 0.0f)
-                connect(
-                    R.id.customization_option_floating_sheet_container,
-                    ConstraintSet.BOTTOM,
-                    R.id.picker_motion_layout,
-                    ConstraintSet.BOTTOM,
-                )
-                constrainHeight(
-                    R.id.customization_option_floating_sheet_container,
-                    ConstraintLayout.LayoutParams.WRAP_CONTENT,
-                )
-            }
-            motionContainer.getConstraintSet(R.id.collapsed_header_primary)?.apply {
+            motionContainer.getConstraintSet(R.id.primary)?.apply {
                 setTranslationY(
                     R.id.customization_option_floating_sheet_container,
                     translationY.toFloat(),
@@ -1361,10 +1184,10 @@ class CustomizationPickerFragment :
                 }
 
                 override fun onTransitionEnd(transition: Transition) {
-                    if (isMotionContainerInitialized) {
-                        // Only show the preview pager when the motion container's dimensions are
-                        // calculated; otherwise, we should wait until customizationOptionsData
-                        // is ready and the dimensions are calculated.
+                    if (areOptionsBound) {
+                        // Only show the preview pager when the options are bound; otherwise, we
+                        // should wait until customizationOptionsData is ready and the options are
+                        // bound.
                         val rootView = view ?: return
                         val previewPager: ClickableMotionLayout =
                             rootView.requireViewById(R.id.preview_pager)
@@ -1404,73 +1227,6 @@ class CustomizationPickerFragment :
             previewPager.requireViewById<View>(page.previewLabelId).visibility = visibility
             preview.requireViewById<SurfaceView>(R.id.wallpaper_surface).visibility = visibility
             preview.requireViewById<SurfaceView>(R.id.workspace_surface).visibility = visibility
-        }
-    }
-
-    /**
-     * Utility class for extending [View.AccessibilityDelegate] that forwards all methods to a base
-     * delegate implementation.
-     *
-     * This class exists because setting an AccessibilityDelegate or AccessibilityDelegateCompat
-     * that does not do forwarding causes views like NestedScrollView to behave improperly in
-     * TalkBack, etc.
-     */
-    open class ForwardingAccessibilityDelegate(val base: View.AccessibilityDelegate) :
-        View.AccessibilityDelegate() {
-        override fun sendAccessibilityEvent(host: View, eventType: Int) {
-            base.sendAccessibilityEvent(host, eventType)
-        }
-
-        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
-            base.onInitializeAccessibilityNodeInfo(host, info)
-        }
-
-        override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean {
-            return base.performAccessibilityAction(host, action, args)
-        }
-
-        override fun sendAccessibilityEventUnchecked(host: View, event: AccessibilityEvent) {
-            base.sendAccessibilityEventUnchecked(host, event)
-        }
-
-        override fun dispatchPopulateAccessibilityEvent(
-            host: View,
-            event: AccessibilityEvent,
-        ): Boolean {
-            return base.dispatchPopulateAccessibilityEvent(host, event)
-        }
-
-        override fun onPopulateAccessibilityEvent(host: View, event: AccessibilityEvent) {
-            base.onPopulateAccessibilityEvent(host, event)
-        }
-
-        override fun onInitializeAccessibilityEvent(host: View, event: AccessibilityEvent) {
-            base.onInitializeAccessibilityEvent(host, event)
-        }
-
-        override fun addExtraDataToAccessibilityNodeInfo(
-            host: View,
-            info: AccessibilityNodeInfo,
-            extraDataKey: String,
-            arguments: Bundle?,
-        ) {
-            base.addExtraDataToAccessibilityNodeInfo(host, info, extraDataKey, arguments)
-        }
-
-        override fun onRequestSendAccessibilityEvent(
-            host: ViewGroup,
-            child: View,
-            event: AccessibilityEvent,
-        ): Boolean {
-            return base.onRequestSendAccessibilityEvent(host, child, event)
-        }
-
-        override fun getAccessibilityNodeProvider(host: View): AccessibilityNodeProvider? {
-            return base.getAccessibilityNodeProvider(host)
-        }
-
-        override fun createAccessibilityNodeInfo(host: View): AccessibilityNodeInfo {
-            return base.createAccessibilityNodeInfo(host)
         }
     }
 }

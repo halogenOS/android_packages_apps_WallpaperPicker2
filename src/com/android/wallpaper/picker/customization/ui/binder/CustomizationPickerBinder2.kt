@@ -115,9 +115,6 @@ object CustomizationPickerBinder2 {
 
                 launch {
                     viewModel.selectedPage.collect { selectedPage ->
-                        if (previewPager.currentState != selectedPage.selectedStateId) {
-                            previewPager.jumpToState(selectedPage.selectedStateId)
-                        }
                         optionContainers.forEach { (page, container) ->
                             container.isInvisible = page != selectedPage
                         }
