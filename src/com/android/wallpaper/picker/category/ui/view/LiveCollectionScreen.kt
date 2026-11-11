@@ -3,6 +3,8 @@
 package com.android.wallpaper.picker.category.ui.view
 
 import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.ImageView
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateDpAsState
@@ -274,6 +276,10 @@ private fun WallpaperThumbnail(wallpaper: LiveWallpaperModel) {
     AndroidView(
         factory = { context ->
             ImageView(context).apply {
+                // Under WRAP_CONTENT, Glide loads a square whose side is the longer side of the
+                // screen when the view is laid out at size 0. MATCH_PARENT makes Glide wait for
+                // the size of the card.
+                layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
