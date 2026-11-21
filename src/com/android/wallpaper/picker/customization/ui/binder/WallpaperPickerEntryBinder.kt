@@ -112,6 +112,7 @@ object WallpaperPickerEntryBinder {
                 wallpaperPickerEntryView = view,
                 viewModel = wallpaperCarouselViewModel,
                 colorUpdateViewModel = colorUpdateViewModel,
+                shouldAnimateColor = isOnMainScreen,
                 lifecycleOwner = lifecycleOwner,
                 curatedPhotosTimeUtil = curatedPhotosTimeUtil,
                 userEventLogger = userEventLogger,
@@ -175,6 +176,7 @@ object WallpaperPickerEntryBinder {
                     view.collapsedButton,
                     ColorStateList.valueOf(color),
                 )
+                view.moreWallpapersButton.setTextColor(color)
                 view.collapsedButton.setTextColor(color)
             },
             color = colorUpdateViewModel.colorPrimary,
@@ -321,12 +323,25 @@ object WallpaperPickerEntryBinder {
         wallpaperPickerEntryView: WallpaperPickerEntry,
         viewModel: WallpaperCarouselViewModel,
         colorUpdateViewModel: ColorUpdateViewModel,
+        shouldAnimateColor: () -> Boolean,
         lifecycleOwner: LifecycleOwner,
         curatedPhotosTimeUtil: CuratedPhotosTimeUtil,
         userEventLogger: UserEventLogger,
     ) {
         val wallpaperCarouselDesktop: ComposeView =
             wallpaperPickerEntryView.wallpaperCarouselDesktop ?: return
+
+        ColorUpdateBinder.bind(
+            setColor = { color ->
+                DrawableCompat.setTint(
+                    DrawableCompat.wrap(wallpaperPickerEntryView.moreWallpapersButton.background),
+                    color,
+                )
+            },
+            color = colorUpdateViewModel.colorSurfaceContainer,
+            shouldAnimate = shouldAnimateColor,
+            lifecycleOwner = lifecycleOwner,
+        )
 
         lifecycleOwner.lifecycleScope.launch {
             lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
