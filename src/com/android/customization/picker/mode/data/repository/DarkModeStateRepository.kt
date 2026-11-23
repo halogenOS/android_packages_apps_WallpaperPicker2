@@ -28,8 +28,16 @@ class DarkModeStateRepository @Inject constructor(private val uiModeManager: UiM
     private val _isDarkMode = MutableStateFlow(uiModeManager.getIsNightModeActivated())
     val isDarkMode = _isDarkMode.asStateFlow()
 
-    /** Turns the dark theme on or off and returns whether the system applied it. */
-    fun setIsDarkMode(isActive: Boolean): Boolean = uiModeManager.setNightModeActivated(isActive)
+    /**
+     * Turns the dark theme on or off. This function sets night mode only when it differs from the
+     * night mode the system is in, since setting it again would override the dark theme schedule.
+     */
+    fun setIsDarkMode(isActive: Boolean): DarkModeSetResult =
+        when {
+            uiModeManager.getIsNightModeActivated() == isActive -> DarkModeSetResult.ALREADY_SET
+            uiModeManager.setNightModeActivated(isActive) -> DarkModeSetResult.CHANGED
+            else -> DarkModeSetResult.REFUSED
+        }
 
     fun refreshIsDarkMode() {
         _isDarkMode.value = uiModeManager.getIsNightModeActivated()
