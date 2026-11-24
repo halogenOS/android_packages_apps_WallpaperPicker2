@@ -49,6 +49,7 @@ android_library {
         "libbackup",
         "SettingsLibCollapsingToolbarBaseActivity",
         "SettingsLibSettingsTheme",
+        "SettingsLibThemeMode",
         "subsampling-scale-image-view",
         "SystemUISharedLib",
         "SystemUICustomizationLib",

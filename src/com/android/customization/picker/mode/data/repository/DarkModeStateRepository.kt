@@ -16,6 +16,7 @@
 
 package com.android.customization.picker.mode.data.repository
 
+import com.android.settingslib.thememode.NightMode
 import com.android.wallpaper.system.UiModeManagerWrapper
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -23,21 +24,19 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 @Singleton
-class DarkModeStateRepository @Inject constructor(private val uiModeManager: UiModeManagerWrapper) {
+class DarkModeStateRepository @Inject constructor(private val uiModeManager: UiModeManagerWrapper) :
+    NightMode {
 
     private val _isDarkMode = MutableStateFlow(uiModeManager.getIsNightModeActivated())
     val isDarkMode = _isDarkMode.asStateFlow()
 
-    /**
-     * Turns the dark theme on or off. This function sets night mode only when it differs from the
-     * night mode the system is in, since setting it again would override the dark theme schedule.
-     */
-    fun setIsDarkMode(isActive: Boolean): DarkModeSetResult =
-        when {
-            uiModeManager.getIsNightModeActivated() == isActive -> DarkModeSetResult.ALREADY_SET
-            uiModeManager.setNightModeActivated(isActive) -> DarkModeSetResult.CHANGED
-            else -> DarkModeSetResult.REFUSED
-        }
+    override val isActive: Boolean
+        get() = uiModeManager.getIsNightModeActivated()
+
+    override val isActiveFlow = isDarkMode
+
+    override fun trySetActive(isActive: Boolean): Boolean =
+        uiModeManager.setNightModeActivated(isActive)
 
     fun refreshIsDarkMode() {
         _isDarkMode.value = uiModeManager.getIsNightModeActivated()
