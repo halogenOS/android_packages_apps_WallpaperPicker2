@@ -524,6 +524,7 @@ class CustomizationPickerFragment :
                         // sheet content, which can possibly be interrupted by the floating sheet
                         // translating down.
                         customizationPickerViewModel.customizationOptionsViewModel.resetPreview()
+                        previewPager.requestLayout()
                         // Hide and block focus on the floating sheet when on primary screen
                         val floatingSheetContainer: FrameLayout =
                             view?.findViewById(R.id.customization_option_floating_sheet_container)

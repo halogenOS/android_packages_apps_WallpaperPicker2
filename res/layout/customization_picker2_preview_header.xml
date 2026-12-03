@@ -19,6 +19,7 @@
     android:layout_width="0dp"
     android:layout_height="wrap_content"
     android:clipChildren="false"
+    android:clipToPadding="false"
     android:paddingBottom="@dimen/customization_picker_preview_bottom_padding">
 
     <!-- A 0dp card height measures the card to 0: DisplayAspectRatioFrameLayout derives the
