@@ -29,6 +29,7 @@ import com.android.wallpaper.util.ActivityUtils
 import com.android.wallpaper.util.LaunchSourceUtils.WALLPAPER_LAUNCH_SOURCE
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.EnumMap
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -99,6 +100,14 @@ constructor(
 
     fun selectPage(page: PickerPage) {
         _selectedPage.value = page
+    }
+
+    private val pageScrollPositions = EnumMap<PickerPage, Int>(PickerPage::class.java)
+
+    fun getPageScrollY(page: PickerPage): Int = pageScrollPositions[page] ?: 0
+
+    fun setPageScrollY(page: PickerPage, scrollY: Int) {
+        pageScrollPositions[page] = scrollY
     }
 
     val screen =

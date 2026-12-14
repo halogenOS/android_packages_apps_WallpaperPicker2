@@ -19,7 +19,10 @@ package com.android.wallpaper.picker.customization.ui.binder
 import android.content.Intent
 import android.view.View
 import android.widget.LinearLayout
-import androidx.core.view.isInvisible
+import androidx.core.view.OneShotPreDrawListener
+import androidx.core.view.doOnPreDraw
+import androidx.core.view.isVisible
+import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
@@ -87,10 +90,30 @@ object CustomizationPickerBinder2 {
         launchFontFilePicker: ((onResult: (List<android.net.Uri>) -> Unit) -> Unit)? = null,
     ) {
         val optionContainers: Map<PickerPage, LinearLayout> =
-            viewModel.pages.associateWith { view.requireViewById(it.optionContainerId) }
+            PickerPage.entries.associateWith { view.requireViewById(it.optionContainerId) }
         val wallpaperPickerEntry: WallpaperPickerEntry =
             view.requireViewById(R.id.wallpaper_picker_entry)
+        val wallpaperPickerEntryBottomSpace: View =
+            view.requireViewById(R.id.wallpaper_picker_entry_bottom_space)
+        val scrollView: NestedScrollView =
+            requireNotNull(
+                (view.findViewById<View>(R.id.bottom_scroll_view) as? NestedScrollView)
+                    ?: (view.parent as? NestedScrollView)
+            )
         val previewPager: ClickableMotionLayout = view.requireViewById(R.id.preview_pager)
+
+        var displayedPage: PickerPage? = null
+        var isRestoringScroll = false
+        var pendingScrollRestore: OneShotPreDrawListener? = null
+
+        scrollView.setOnScrollChangeListener(
+            NestedScrollView.OnScrollChangeListener { _, _, scrollY, _, _ ->
+                val page = displayedPage
+                if (page != null && !isRestoringScroll && viewModel.screen.value.first == MAIN) {
+                    viewModel.setPageScrollY(page, scrollY)
+                }
+            }
+        )
 
         previewPager.setOnTransitionCompleted { currentId ->
             viewModel.pages
@@ -115,10 +138,35 @@ object CustomizationPickerBinder2 {
 
                 launch {
                     viewModel.selectedPage.collect { selectedPage ->
-                        optionContainers.forEach { (page, container) ->
-                            container.isInvisible = page != selectedPage
+                        val previousPage = displayedPage
+                        if (previousPage == selectedPage) return@collect
+
+                        if (
+                            previousPage != null &&
+                                !isRestoringScroll &&
+                                viewModel.screen.value.first == MAIN
+                        ) {
+                            viewModel.setPageScrollY(previousPage, scrollView.scrollY)
                         }
-                        wallpaperPickerEntry.isInvisible = !selectedPage.showsWallpaperEntry
+                        scrollView.stopActiveScroll()
+                        pendingScrollRestore?.removeListener()
+                        isRestoringScroll = true
+                        displayedPage = selectedPage
+
+                        optionContainers.forEach { (page, container) ->
+                            container.isVisible = page == selectedPage
+                        }
+                        val showWallpaperEntry = selectedPage.showsWallpaperEntry
+                        wallpaperPickerEntry.isVisible = showWallpaperEntry
+                        wallpaperPickerEntryBottomSpace.isVisible = showWallpaperEntry
+
+                        val targetScrollY = viewModel.getPageScrollY(selectedPage)
+                        pendingScrollRestore =
+                            scrollView.doOnPreDraw {
+                                pendingScrollRestore = null
+                                scrollView.scrollTo(0, targetScrollY)
+                                isRestoringScroll = false
+                            }
                     }
                 }
             }
@@ -166,5 +214,13 @@ object CustomizationPickerBinder2 {
             iconStyleViewUtil,
             launchFontFilePicker,
         )
+    }
+
+    private fun NestedScrollView.stopActiveScroll() {
+        // NestedScrollView exposes no abort method; two zero-delta calls hit its <= 250ms path
+        // that aborts OverScroller and ends non-touch nested scrolling without changing scrollY.
+        smoothScrollBy(0, 0, 0)
+        smoothScrollBy(0, 0, 0)
+        stopNestedScroll()
     }
 }
